@@ -4,6 +4,8 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- CI runs the tests that need real databases in a job that has `keepassxc-cli`; they skipped before.
+- Fix `consolidate --auto` reloading the env file before it synced scoped vaults.
 - `auto-pass consolidate` is now a two-way, newest-wins sync between the master and every sub-vault. `common` is
   the master's top-level folders (no more second `common/` copy, and no `vaults/` passwords in `common.kdbx`);
   edits, additions, moves and deletions carry over in both directions; a duplicated login keeps only its newest
