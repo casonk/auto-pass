@@ -205,25 +205,40 @@ broader than one named Secret). The return Secret is the narrowest of the three.
 
 Limit: a Secret holds 1 MiB, so the vault must stay under about 700 KB.
 
-## 6. Splitting out common and merging everything into the master
+## 6. Keeping the master and sub-vaults in sync
 
 ```bash
-auto-pass consolidate --common            # plan only
-auto-pass consolidate --common --apply    # backups, then do it
+auto-pass consolidate            # plan only
+auto-pass consolidate --apply    # backups, then sync
+/usr/bin/bash <repo>/scripts/install_vault_sync.sh            # make it automatic
+/usr/bin/bash <repo>/scripts/install_vault_sync.sh --dry-run  # show the units first
 ```
 
-1. The master's current contents (except `auto-pass/` bookkeeping and anything already merged)
-   are copied into a new `common.kdbx` next to the master, with a random password stored in the
-   master as `vaults/common.kdbx`, and `common` is added to `config/keepass-dbs.local.json`.
-2. Every sub-vault (`common`, `infra`, `finance`, `totp`, ...) is merged into the master under
-   a top-level group named after its alias, so the master holds `common/`, `infra/`,
-   `finance/` and `totp/`.
+The master holds every entry. `common.kdbx` is the master's own top-level folders; every other
+sub-vault (`infra`, `finance`, `totp`, ...) is the master's `<alias>/` folder. `vaults/` (the
+sub-vault passwords) and `auto-pass/` never leave the master. The sync runs both ways and
+matches entries by their KeePass ID:
 
-It is additive and idempotent: nothing is removed from the master, so existing consumers and the
-sub-vault passwords under `vaults/` keep working. Remove the original top-level entries only
-after every consumer and allowlist has moved to the prefixed paths. `common/` includes the
-copies of the sub-vault passwords (`common/vaults/*`), so never give a scope a glob that matches
-them. Backups are written as `*.bak-<timestamp>` (gitignored).
+| What happened | Result |
+|---|---|
+| Entry edited | The newest edit wins everywhere |
+| Entry added | It is added to the other side |
+| Entry moved or its folder renamed | The side that moved wins; if both did, the newest move |
+| Entry moved in the master between vault folders | It moves between the vault files |
+| Entry deleted | Recycled on the other side, unless that copy changed later, which restores it |
+| A second entry with the same folder, title, user name and URL arrives | Only the newest is kept |
+| Same path but a different login | Both are kept |
+
+Every change goes to a private copy first and is verified. Changed files are backed up as
+`*.sync-bak-<timestamp>` (the newest 10 per vault are kept) and overwritten in place, which
+keeps their owner and ACL. If any vault changes during a run, nothing is written.
+
+`auto-pass consolidate --auto` is the unattended form used by the installed units. It never
+prompts: while the provisioning daemon is locked it does nothing and the next timer run tries
+again. It stops without writing if more than 25 removals are pending (review the plan, then
+use `--apply`), and it then runs `scope sync --apply` so scoped vaults follow the master. The
+units start when a vault file is saved and every two minutes; idle runs only compare file
+digests and do not ask for the master password.
 
 ## Limits
 

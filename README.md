@@ -31,8 +31,8 @@ file belongs to someone else; auto-pass never runs sudo).
 ## Scoped vaults for K3s
 
 `auto-pass scope` builds one small database per service from the master, so a pod can
-only ever read its own entries; `auto-pass consolidate` folds the existing sub-vaults into the
-master. RBAC manifests, datastore encryption, delivery and write-back are in
+only ever read its own entries; `auto-pass consolidate` syncs the master and sub-vaults both
+ways, newest change first, and `scripts/install_vault_sync.sh` makes that automatic. RBAC manifests, datastore encryption, delivery and write-back are in
 [`docs/k3s-scoped-vaults.md`](docs/k3s-scoped-vaults.md).
 
 ## Current Scope
@@ -194,6 +194,21 @@ Use `--log-level` or `AUTO_PASS_LOG_LEVEL` to select the level. Use
 are redacted before either stderr or a file handler emits them; logs must still
 never be treated as a place to intentionally record credentials. Global flags
 precede the command, for example `auto-pass --log-level debug web`.
+
+### Provisioning administrator boundary
+
+The provisioning socket's UID check is only the first authorization layer.
+The `admin_context` operation returns the in-memory master database context, so
+its caller must also resolve to a repository explicitly listed before any
+`[repos.*]` tables in the local allowlist:
+
+```toml
+admin_repos = ["auto-pass"]
+```
+
+This grant is separate from `allowed_paths` and `writable_paths`. Missing,
+invalid, unresolved, or unlisted state fails closed without disclosing whether
+the vault is locked. Reload or restart the daemon after changing the allowlist.
 
 <details>
 <summary>Why not <code>pip install -e .</code> directly?</summary>

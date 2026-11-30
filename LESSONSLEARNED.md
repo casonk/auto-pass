@@ -40,16 +40,14 @@ Unlike `CHATHISTORY.md`, this file should keep only reusable lessons that should
   credentials through `auto-pass`, add an explicit suppression guard so
   notification or audit hooks do not recurse through sibling repos like
   `shock-relay`.
-- **Backlog — provisioning service hardening**: The `admin_context` daemon op
-  (used by `auto-pass web` to get the master password for direct KeePassXC
-  writes) currently gates only on caller UID == daemon owner UID. It should
-  additionally verify that `resolve_caller_repo(pid) == "auto-pass"` (i.e.
-  the caller is running from within the auto-pass repo) before returning
-  credentials. Without this, any process running as the same UID can request
-  the master password if it knows the socket path. Implement by adding an
-  `admin_repos` list to the allowlist TOML (e.g. `admin_repos = ["auto-pass"]`)
-  and checking it in `ProvisioningServer.handle_request` for the `admin_context`
-  op.
+- A same-UID Unix-socket check is not sufficient for an operation that returns
+  the in-memory master password. Resolve the caller's repository, require a
+  separate explicit `admin_repos` grant before revealing even the vault's lock
+  state, and audit successful master-context handoffs without the secret.
+- An authorization editor must round-trip every independent grant it does not
+  edit. Rewriting only repository read paths can silently delete top-level
+  admin grants or per-repository write grants, turning an unrelated UI change
+  into an outage or privilege-policy drift.
 - For downstream consumers that need multiple vaults, keep a local gitignored
   DB alias index (for example `config/keepass-dbs.local.json`) alongside the
   env/profile file. Let aliases map to vault paths plus optional password-source
@@ -75,6 +73,27 @@ Unlike `CHATHISTORY.md`, this file should keep only reusable lessons that should
   assumption. A cross-platform credential tool should default to private,
   rotating files where no journal is available, while keeping Linux
   journal-first and applying the same redaction filter to every destination.
+- A shared-theme consumer must not locally shrink themed text with fixed `rem`
+  sizes and then stack relative helpers such as Bootstrap's `small`. Use the
+  theme's font-size token directly for selectable or scrollable content, and
+  render the complete value that a click will select rather than hiding it only
+  in a tooltip.
+
+- `keepassxc-cli merge` matches by UUID and leaves an entry in the target's
+  recycle bin when its UUID is already there, without an error. Export both
+  sides after a merge and prove every expected entry is live.
+- A shared email address, user name or password does not make two entries
+  duplicates. Merge only copies of one login, and ask when logins differ.
+- Order moves and deletions by entry and folder `LocationChanged`. A folder's
+  modification time also changes when entries are added or removed.
+- Key vault comparisons by UUID, not by path: two entries can share one path,
+  and a path-keyed map hides one of them.
+- Never give a vault copy a prefixed folder inside the database it came from;
+  that duplicates every entry. Merge it back to its original paths.
+- `keepassxc-cli` replaces a database file when saving. Work on a private copy
+  and overwrite the original's contents to keep its owner and ACL.
+- KDBX 4 exports timestamps as base64 and KDBX 3 as ISO 8601; use
+  `kdbx.parse_time`, which reads both.
 
 ### Invoking auto-pass from outside its repo root
 

@@ -4,8 +4,24 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- `auto-pass consolidate` is now a two-way, newest-wins sync between the master and every sub-vault. `common` is
+  the master's top-level folders (no more second `common/` copy, and no `vaults/` passwords in `common.kdbx`);
+  edits, additions, moves and deletions carry over in both directions; a duplicated login keeps only its newest
+  copy; every change is verified; vault files are overwritten in place so owner and ACL survive; the newest 10
+  backups per vault are kept. The `--common` option is removed.
+- Add `auto-pass consolidate --auto` and `scripts/install_vault_sync.sh`: user units that sync when a vault is
+  saved and every two minutes while the daemon is unlocked, then re-sync scoped vaults.
+- Fix the Entries selector scroller to show each complete entry path, wrap long
+  paths inside the scroller, and use the portfolio theme's normal font size
+  instead of stacking hard-coded body, monospace, and `small` reductions.
 - The TPM browser-unlock installer now checks, before installing anything, that the PIN gate unit sets a `PATH` that resolves
   `auto-pass` (a system unit does not inherit the user's `PATH`, and the gate failed every check without it).
+- Harden the provisioning daemon's `admin_context` operation: matching the
+  daemon UID is no longer sufficient. The caller must resolve to a repository
+  named by the allowlist's top-level `admin_repos`, authorization happens before
+  vault state is disclosed, and successful handoffs are recorded without the
+  returned secret in the owner-only audit trail. Web allowlist edits preserve
+  both the admin list and existing `writable_paths` grants.
 - Add portfolio-standard cross-platform logging: stderr/journal on Linux,
   automatic owner-private rotating files on macOS and Windows, explicit level
   and file controls, and redaction before either destination emits a record.
@@ -19,8 +35,8 @@ All notable changes to `auto-pass` are documented here.
   already exist, latest modification wins when both sides changed (a future-dated pod timestamp is not believed),
   each pod copy consumed once. `writeback = "secret"` returns the pod's vault through one named Secret
   (`auto-pass scope return` in the pod, `scope pull`/`sync` on the host).
-  `auto-pass consolidate [--common]` splits the master's current contents into `common.kdbx` and merges every
-  sub-vault into the master under `<alias>/` (plan by default, backups on `--apply`). See `docs/k3s-scoped-vaults.md`, including the K3s `secrets-encryption` steps that need root.
+  `auto-pass consolidate` keeps the master and sub-vaults together (plan by default, backups on `--apply`). See
+  `docs/k3s-scoped-vaults.md`, including the K3s `secrets-encryption` steps that need root.
 - Provisioning daemon: add a scoped `set` operation (`ProvisioningClient.set`) that replaces the password of an
   existing entry. It needs `writable_paths` in the repo's allowlist block, which is separate from and does not imply
   `allowed_paths`; it never creates an entry, takes the value only over the Unix socket and the vault password over

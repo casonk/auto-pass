@@ -10,7 +10,14 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
-- [ ] [codecov:2026-11-25] **Raise patch coverage on PR #37: 96.875% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/web/app.py (1 missing, 92.85%). Add tests for the uncovered lines. (codecov-pr:37, https://github.com/casonk/auto-pass/pull/37#issuecomment-7150505798)
+- [ ] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** `scopes._parse_time` accepts only
+  ISO 8601, so on a base64-timestamp export a two-sided change is always reported as an untrusted pod timestamp and
+  the master is kept. Use `kdbx.parse_time` and add a both-sides-changed regression test.
+- [ ] [bug-sweep:2026-11-29] **Medium — do not consume an unreadable scoped-vault write-back.**
+  `_write_back` records `wb_seen` before `kdbx.read_entries`; a transient read/password failure therefore makes the
+  unchanged return copy look already consumed on every retry, so an allowed password update can be silently stranded
+  (`src/auto_pass/scopes.py:331-347`). Mark the signature only after a successful read (or persist a retryable failure
+  state) and add a fail-then-retry regression test.
 - [ ] [manual:2026-11-24] **Reboot-test the installed TPM browser unlock path.** The sealed credentials and system
   services are installed, enabled, and healthy. Reboot once, leave the vault locked, and prove the Auto Pass keypad
   opens and its `/daemon` page can unlock the daemon. This completes the paired wiring-harness sealed-PIN backlog
@@ -43,3 +50,8 @@ Mark items `[x]` when complete and move them to Done.
 ## In Progress
 
 ## Done
+
+- [x] [codecov:2026-11-25] **Raise patch coverage on PR #37: 96.875% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/web/app.py (1 missing, 92.85%). Added a test that malformed `admin_repos` is refused without writing the allowlist (2026-11-30). (codecov-pr:37, https://github.com/casonk/auto-pass/pull/37#issuecomment-7150505798)
+- [x] [manual:2026-11-24] **Restrict provisioning `admin_context` to explicit admin repositories.** Same-UID callers
+  must also resolve to a repository in the allowlist's top-level `admin_repos`; authorization precedes lock-state
+  disclosure, and successful context handoffs are audited without the secret.

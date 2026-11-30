@@ -15,6 +15,8 @@ Keep changes narrow, preserve secret-handling behavior, and avoid breaking compa
 - `src/auto_pass/cli.py`: CLI argument parsing and command routing
 - `src/auto_pass/envfile.py`: local env-file loading and profile resolution
 - `src/auto_pass/keepassxc.py`: KeePassXC command execution and entry helpers
+- `src/auto_pass/consolidate.py`: two-way sync between the master and sub-vaults
+- `scripts/install_vault_sync.sh`: user units that run that sync automatically
 - `tests/test_envfile.py`: env-file behavior tests
 - `tests/test_keepassxc.py`: KeePassXC helper tests
 - `config/auto-pass.env.example`: tracked env template

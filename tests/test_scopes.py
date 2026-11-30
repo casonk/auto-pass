@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -338,85 +340,22 @@ def test_scoped_vault_contains_only_scope_and_roundtrips_writeback(tmp_path, vau
     assert "infra/evil" not in after
 
 
-@real
-def test_consolidate_merges_under_alias_and_is_idempotent(tmp_path, vault):
-    from auto_pass import consolidate
-
-    sub = str(tmp_path / "fin.kdbx")
-    _cli("db-create", "-q", "-p", sub, stdin="vpw\nvpw\n")
-    _cli("mkdir", "-q", sub, "bank", stdin="vpw\n")
-    _cli("add", "-q", "-p", "-u", "u1", sub, "bank/checking", stdin="vpw\nB1\nB1\n")
-    _cli("mkdir", "-q", vault, "vaults", stdin="mpw\n")
-    _cli("add", "-q", "-p", vault, "vaults/fin.kdbx", stdin="mpw\nvpw\nvpw\n")
-    index = tmp_path / "idx.json"
-    index.write_text(
-        json.dumps(
-            {
-                "databases": {
-                    "master": {"database_path": vault},
-                    "fin": {
-                        "database_path": sub,
-                        "database_password_source": {"entry": "vaults/fin.kdbx"},
-                    },
-                }
-            }
-        )
-    )
-    master = scopes.Master(vault, "mpw")
-    plans = consolidate.plan(master, index)
-    assert {p.alias: p.new for p in plans if not p.skipped_reason} == {"fin": 1}
-    assert not any("fin/" in p for p in kdbx.read_entries(vault, "mpw"))  # a plan changes nothing
-
-    _, backups = consolidate.apply(master, index)
-    assert len(backups) == 2 and all(b.exists() for b in backups)
-    merged = kdbx.read_entries(vault, "mpw")
-    assert merged["fin/bank/checking"].fields["Password"] == "B1"
-    assert merged["infra/other"].fields["Password"] == "OTHER"  # nothing removed
-    assert consolidate.apply(master, index)[1] == []  # idempotent: nothing new, no backups
-
-
-@real
-def test_common_split_then_merge_gives_alias_groups(tmp_path, vault):
-    from auto_pass import consolidate
-
-    sub = str(tmp_path / "fin.kdbx")
-    _cli("db-create", "-q", "-p", sub, stdin="vpw\nvpw\n")
-    _cli("mkdir", "-q", sub, "bank", stdin="vpw\n")
-    _cli("add", "-q", "-p", sub, "bank/checking", stdin="vpw\nB1\nB1\n")
-    _cli("mkdir", "-q", vault, "vaults", stdin="mpw\n")
-    _cli("add", "-q", "-p", vault, "vaults/fin.kdbx", stdin="mpw\nvpw\nvpw\n")
-    index = tmp_path / "idx.json"
-    index.write_text(
-        json.dumps(
-            {
-                "databases": {
-                    "master": {"database_path": vault},
-                    "fin": {
-                        "database_path": sub,
-                        "database_password_source": {"entry": "vaults/fin.kdbx"},
-                    },
-                }
-            }
-        )
-    )
-    master = scopes.Master(vault, "mpw")
-    planned = consolidate.plan(master, index, with_common=True)
-    assert planned[0].alias == "common" and planned[0].create
-    assert not (tmp_path / "common.kdbx").exists()  # plan only
-
-    consolidate.apply(master, index, with_common=True)
-    assert json.loads(index.read_text())["databases"]["common"]["database_path"].endswith(
-        "common.kdbx"
-    )
-    merged = kdbx.read_entries(vault, "mpw")
-    assert merged["common/infra/intake-api"].fields["Password"] == "TOK1"
-    assert merged["common/vaults/fin.kdbx"].fields["Password"] == "vpw"
-    assert merged["fin/bank/checking"].fields["Password"] == "B1"
-    assert not any(p.startswith("common/auto-pass") for p in merged)
-    # The common vault opens with the password stored in the master and holds the old master.
-    cpw = merged["vaults/common.kdbx"].fields["Password"]
-    assert "infra/intake-api" in kdbx.read_entries(str(tmp_path / "common.kdbx"), cpw)
-    assert consolidate.apply(master, index, with_common=True)[1] == []  # idempotent
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("2026-04-03T18:05:53Z", "2026-04-03T18:05:53+00:00"),
+        ("cWSf4g4AAAA=", None),
+        ("", None),
+        ("not a time", None),
+    ],
+)
+def test_parse_time_reads_both_export_formats(text, expected):
+    parsed = kdbx.parse_time(text)
+    if text.endswith("="):
+        raw = int.from_bytes(base64.b64decode(text), "little")
+        assert parsed == datetime(1, 1, 1, tzinfo=UTC) + timedelta(seconds=raw)
+    else:
+        assert (parsed and parsed.isoformat()) == expected
 
 
 def test_return_secret_rbac_is_limited_to_one_object(tmp_path):
