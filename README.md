@@ -31,8 +31,8 @@ file belongs to someone else; auto-pass never runs sudo).
 ## Scoped vaults for K3s
 
 `auto-pass scope` builds one small database per service from the master, so a pod can
-only ever read its own entries; `auto-pass consolidate` folds the existing sub-vaults into the
-master. RBAC manifests, datastore encryption, delivery and write-back are in
+only ever read its own entries; `auto-pass consolidate` syncs the master and sub-vaults both
+ways, newest change first, and `scripts/install_vault_sync.sh` makes that automatic. RBAC manifests, datastore encryption, delivery and write-back are in
 [`docs/k3s-scoped-vaults.md`](docs/k3s-scoped-vaults.md).
 
 ## Current Scope
