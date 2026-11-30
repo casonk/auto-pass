@@ -10,6 +10,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
+- [ ] [codecov:2026-11-30] **Raise patch coverage on PR #40: 25% patched, 402 changed lines have no test coverage.** Files: src/auto_pass/consolidate.py (343 missing, 24.28%), src/auto_pass/cli.py (59 missing, 14.49%). Add tests for the uncovered lines. (codecov-pr:40, https://github.com/casonk/auto-pass/pull/40#issuecomment-7279616986)
 - [ ] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** `scopes._parse_time` accepts only
   ISO 8601, so on a base64-timestamp export a two-sided change is always reported as an untrusted pod timestamp and
   the master is kept. Use `kdbx.parse_time` and add a both-sides-changed regression test.
