@@ -51,6 +51,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [codecov:2026-11-30] **Raise patch coverage on PR #42: 0% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/cli.py (1 missing, 0%). Already covered: the figure predates the `keepassxc-cli` job's upload, and the final report for #42 covers every changed line (2026-11-30). (codecov-pr:42, https://github.com/casonk/auto-pass/pull/42#issuecomment-7280782787)
 - [x] [codecov:2026-11-30] **Raise patch coverage on PR #40: 25% patched, 402 changed lines have no test coverage.** Files: src/auto_pass/consolidate.py (343 missing, 24.28%), src/auto_pass/cli.py (59 missing, 14.49%). Added command and safety-stop tests and a CI job that has `keepassxc-cli`; local coverage is 97% for `consolidate.py`, with every consolidate command line in `cli.py` covered (2026-11-30). (codecov-pr:40, https://github.com/casonk/auto-pass/pull/40#issuecomment-7279616986)
 - [x] [codecov:2026-11-25] **Raise patch coverage on PR #37: 96.875% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/web/app.py (1 missing, 92.85%). Added a test that malformed `admin_repos` is refused without writing the allowlist (2026-11-30). (codecov-pr:37, https://github.com/casonk/auto-pass/pull/37#issuecomment-7150505798)
 - [x] [manual:2026-11-24] **Restrict provisioning `admin_context` to explicit admin repositories.** Same-UID callers
