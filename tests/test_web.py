@@ -471,6 +471,15 @@ def test_deleting_an_unknown_repo_is_a_404_and_changes_nothing(client, fake):
     assert fake.allowlist.read_text() == before
 
 
+@pytest.mark.parametrize("admin_repos", ["auto-pass", "", None, [""], ["  "], ["ok", 3]])
+def test_malformed_admin_repos_are_refused_without_touching_the_allowlist(fake, admin_repos):
+    fake.allowlist.parent.mkdir(parents=True)
+    fake.allowlist.write_text('admin_repos = ["auto-pass"]\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="list of non-empty repository names"):
+        web_app._save_allowlist({}, admin_repos=admin_repos)
+    assert fake.allowlist.read_text(encoding="utf-8") == 'admin_repos = ["auto-pass"]\n'
+
+
 # --------------------------------------------------------------------------- entries
 
 

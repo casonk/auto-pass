@@ -51,6 +51,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [codecov:2026-11-25] **Raise patch coverage on PR #37: 96.875% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/web/app.py (1 missing, 92.85%). Added a test that malformed `admin_repos` is refused without writing the allowlist (2026-11-30). (codecov-pr:37, https://github.com/casonk/auto-pass/pull/37#issuecomment-7150505798)
 - [x] [manual:2026-11-24] **Restrict provisioning `admin_context` to explicit admin repositories.** Same-UID callers
   must also resolve to a repository in the allowlist's top-level `admin_repos`; authorization precedes lock-state
   disclosure, and successful context handoffs are audited without the secret.
