@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import sys
+import time
+from dataclasses import asdict
 from getpass import getpass, getuser
 from pathlib import Path
 
@@ -623,15 +625,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     consolidate_parser = subparsers.add_parser(
         "consolidate",
-        help="Merge every configured sub-vault into the master under <alias>/ (plan by default).",
+        help="Two-way, newest-wins sync of the master and every sub-vault (plan by default).",
     )
-    consolidate_parser.add_argument(
-        "--apply", action="store_true", help="Back up, then merge. Without it, only print a plan."
+    consolidate_mode = consolidate_parser.add_mutually_exclusive_group()
+    consolidate_mode.add_argument(
+        "--apply", action="store_true", help="Back up, then sync. Without it, only print a plan."
     )
-    consolidate_parser.add_argument(
-        "--common",
+    consolidate_mode.add_argument(
+        "--auto",
         action="store_true",
-        help="First move what the master holds today into a new common.kdbx sub-vault.",
+        help="Unattended sync, then scoped vaults. Never prompts; waits for an unlocked daemon.",
     )
     consolidate_parser.add_argument("--json", action="store_true", help="Emit JSON.")
 
@@ -1278,39 +1281,98 @@ def _cmd_scope(args: argparse.Namespace) -> int:
         return 1
 
 
+def _print_sync(report, *, applied: bool) -> None:
+    for alias, reason in sorted(report.skipped.items()):
+        print(f"{alias}: skipped ({reason})")
+    for change in report.changes:
+        print(f"{change.vault}: {change.action} {change.path}")
+    for path in report.ignored:
+        print(f"ignored, a master-only folder: {path}")
+    for backup in report.backups:
+        print(f"backup: {backup}")
+    if not report.changes:
+        print("all vaults are in sync")
+    elif not applied:
+        print("plan only; re-run with --apply to back up and sync")
+
+
 def _cmd_consolidate(args: argparse.Namespace) -> int:
     from . import consolidate as cons
     from .keepassxc import KeepassCommandError
     from .scopes import ScopeError
 
     try:
+        if args.auto:
+            return _auto_sync()
         master = _master_credentials()
-        if args.apply:
-            plans, backups = cons.apply(master, with_common=args.common)
-        else:
-            plans, backups = cons.plan(master, with_common=args.common), []
+        report = cons.apply(master) if args.apply else cons.plan(master)
     except (ScopeError, KeepassCommandError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if args.json:
-        payload = [
-            {
-                "alias": p.alias,
-                "entries": p.entries,
-                "new": p.new,
-                "skipped": p.skipped_reason,
-            }
-            for p in plans
-        ]
-        print(json.dumps({"vaults": payload, "backups": [str(b) for b in backups]}, indent=2))
+        payload = asdict(report)
+        payload["backups"] = [str(b) for b in report.backups]
+        print(json.dumps(payload, indent=2))
+    else:
+        _print_sync(report, applied=args.apply)
+    return 1 if report.skipped else 0
+
+
+_AUTO_MAX_REMOVALS = 25
+_SETTLE_SECONDS = 3.0
+
+
+def _wait_until_settled(paths: list[Path], limit: float = 30.0) -> None:
+    """Give a writer that is still saving a vault the time to finish."""
+    deadline = time.monotonic() + limit
+    while time.monotonic() < deadline:
+        newest = max((p.stat().st_mtime for p in paths), default=0.0)
+        if time.time() - newest >= _SETTLE_SECONDS:
+            return
+        time.sleep(1.0)
+
+
+def _auto_sync() -> int:
+    """Sync the vaults and then the scoped vaults, only as far as there is work to do."""
+    from . import consolidate as cons
+    from . import scopes as sc
+    from .client import ProvisioningClient, ProvisioningClientError
+
+    state = cons.SyncState.load()
+    env_master = os.environ.get("AUTO_PASS_KEEPASSXC_DB_PATH", "").strip()
+    paths = cons.vault_paths(env_master)
+    _wait_until_settled(list(paths.values()))
+
+    config = sc.default_config_path()
+    writable = bool(config.exists() and any(s.writable for s in sc.load_config().scopes.values()))
+
+    def scope_signature() -> str:
+        if not config.exists() or "master" not in paths:
+            return ""
+        return cons.file_digest(paths["master"]) + cons.file_digest(config)
+
+    idle = "master" in paths and cons.unchanged(state, paths)
+    if idle and state.scopes == scope_signature() and not writable:
         return 0
-    for p in plans:
-        status = f"skip ({p.skipped_reason})" if p.skipped_reason else f"{p.new} new of {p.entries}"
-        if p.create:
-            status = f"create {p.path} from the master's current {p.entries} entries, then merge"
-        print(f"{p.alias}: {status}")
-    for backup in backups:
-        print(f"backup: {backup}")
-    if not args.apply:
-        print("plan only; re-run with --apply to back up and merge")
-    return 0
+
+    try:
+        ctx = ProvisioningClient().admin_context()
+    except (OSError, ProvisioningClientError):
+        print("vault daemon not running or locked; sync deferred")
+        return 0
+    master = sc.Master(
+        ctx["master_db_path"], ctx["master_db_password"], ctx.get("master_key_file", "")
+    )
+    paths = cons.vault_paths(master.db_path)
+
+    report = cons.apply(master, max_removals=_AUTO_MAX_REMOVALS)
+    if report.changes or report.skipped:
+        _print_sync(report, applied=True)
+    if config.exists():
+        code = main(["scope", "sync", "--apply"])
+        if code:
+            return code
+        state = cons.SyncState.load()
+        state.scopes = scope_signature()
+        state.save()
+    return 1 if report.skipped else 0

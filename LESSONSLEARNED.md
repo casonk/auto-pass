@@ -79,6 +79,22 @@ Unlike `CHATHISTORY.md`, this file should keep only reusable lessons that should
   render the complete value that a click will select rather than hiding it only
   in a tooltip.
 
+- `keepassxc-cli merge` matches by UUID and leaves an entry in the target's
+  recycle bin when its UUID is already there, without an error. Export both
+  sides after a merge and prove every expected entry is live.
+- A shared email address, user name or password does not make two entries
+  duplicates. Merge only copies of one login, and ask when logins differ.
+- Order moves and deletions by entry and folder `LocationChanged`. A folder's
+  modification time also changes when entries are added or removed.
+- Key vault comparisons by UUID, not by path: two entries can share one path,
+  and a path-keyed map hides one of them.
+- Never give a vault copy a prefixed folder inside the database it came from;
+  that duplicates every entry. Merge it back to its original paths.
+- `keepassxc-cli` replaces a database file when saving. Work on a private copy
+  and overwrite the original's contents to keep its owner and ACL.
+- KDBX 4 exports timestamps as base64 and KDBX 3 as ISO 8601; use
+  `kdbx.parse_time`, which reads both.
+
 ### Invoking auto-pass from outside its repo root
 
 - `auto-pass get ...` looks for `config/auto-pass.env.local` relative to the shell's CWD.

@@ -21,6 +21,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .keepassxc import KeepassCommandError
@@ -58,6 +59,22 @@ def _run(cmd: list[str], stdin: str, *, what: str) -> subprocess.CompletedProces
         detail = (result.stderr or "").strip().splitlines()
         raise KeepassCommandError(f"keepassxc-cli {what} failed: {detail[-1] if detail else '?'}")
     return result
+
+
+def parse_time(value: str) -> datetime | None:
+    """Read an exported timestamp: ISO 8601 (KDBX 3) or base64 seconds since year 1 (KDBX 4)."""
+    text = value.strip()
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(UTC)
+    except ValueError:
+        pass
+    try:
+        raw = base64.b64decode(text, validate=True)
+        if len(raw) != 8:
+            return None
+        return datetime(1, 1, 1, tzinfo=UTC) + timedelta(seconds=int.from_bytes(raw, "little"))
+    except (ValueError, OverflowError):
+        return None
 
 
 def export_xml(db_path: str, db_password: str, key_file: str = "") -> ET.Element:
@@ -167,20 +184,6 @@ def filter_xml(
                 wrapper.append(child)
         top.append(wrapper)
     return out
-
-
-def remap_uuids(root: ET.Element, salt: str) -> None:
-    """Give every group and entry (history included) a new, deterministic UUID, in place.
-
-    ``merge`` matches by UUID, so a copy that shares UUIDs with the database it is merged into
-    would collapse onto the originals instead of adding anything. Deriving the new ids from
-    the old ones keeps a repeated merge idempotent.
-    """
-    for node in root.findall("./Root//UUID"):
-        old = (node.text or "").strip()
-        node.text = base64.b64encode(
-            hashlib.sha256(f"{salt}:{old}".encode()).digest()[:16]
-        ).decode()
 
 
 @contextlib.contextmanager
