@@ -1369,7 +1369,8 @@ def _auto_sync() -> int:
     if report.changes or report.skipped:
         _print_sync(report, applied=True)
     if config.exists():
-        code = main(["scope", "sync", "--apply"])
+        # Not main(): that would load the env file again over this run's settings.
+        code = _cmd_scope(build_parser().parse_args(["scope", "sync", "--apply"]))
         if code:
             return code
         state = cons.SyncState.load()
