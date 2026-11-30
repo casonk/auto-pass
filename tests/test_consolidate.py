@@ -320,6 +320,56 @@ def test_missing_sub_vault_is_reported_and_the_rest_sync(world):
     assert world.master.entries()["web/site"] == "W"
 
 
+# --- safety stops ------------------------------------------------------------------------------
+
+
+def test_a_vault_saved_during_the_run_stops_every_write(world, monkeypatch):
+    world.fin.add("a", "1")
+    real = consolidate._Vault.apply
+
+    def apply_then_edit_elsewhere(vault, ops):
+        real(vault, ops)
+        world.common.add("late", "L")
+
+    monkeypatch.setattr(consolidate._Vault, "apply", apply_then_edit_elsewhere)
+    before = Path(world.master.path).read_bytes()
+    with pytest.raises(scopes.ScopeError, match="changed while syncing"):
+        world.sync()
+    assert Path(world.master.path).read_bytes() == before
+
+
+def test_a_merge_that_does_nothing_is_caught(world, monkeypatch):
+    world.fin.add("a", "1")
+    monkeypatch.setattr(kdbx, "merge_into", lambda *args: None)
+    before = Path(world.master.path).read_bytes()
+    with pytest.raises(scopes.ScopeError, match="merge did not add"):
+        world.sync()
+    assert Path(world.master.path).read_bytes() == before
+
+
+def test_a_disabled_recycle_bin_stops_the_sync(world):
+    root = kdbx.export_xml(world.fin.path, "fpw")
+    root.find("./Meta/RecycleBinEnabled").text = "False"
+    kdbx.import_xml(root, world.fin.path, "fpw")
+    world.master.add("fin/a", "1")
+    with pytest.raises(scopes.ScopeError, match="recycle bin is disabled"):
+        world.sync()
+    assert world.fin.entries() == {}
+
+
+@pytest.mark.parametrize(
+    "stored, reason", [("", "password not resolvable"), ("wrong", "export failed")]
+)
+def test_a_sub_vault_without_a_working_password_is_skipped(world, stored, reason):
+    _tick()
+    if stored:
+        world.master.edit("vaults/fin.kdbx", stored)
+    else:
+        world.master.run("rm", "vaults/fin.kdbx")
+    report = world.sync()
+    assert reason in report.skipped["fin"]
+
+
 # --- unattended mode ---------------------------------------------------------------------------
 
 
@@ -367,3 +417,109 @@ def test_auto_syncs_then_stays_idle_until_a_vault_changes(world, unattended):
     world.fin.edit("a", "2")
     assert unattended(daemon) == 0
     assert daemon.calls == 2 and world.master.entries()["fin/a"] == "2"
+
+
+def _context(world) -> dict:
+    return {"master_db_path": world.master.path, "master_db_password": "mpw"}
+
+
+@pytest.mark.parametrize("writable", [False, True])
+def test_auto_syncs_scoped_vaults_after_the_vaults(world, unattended, monkeypatch, writable):
+    config = world.tmp / "scopes.toml"
+    extra = 'writable = ["fin/*"]\nwriteback = "secret"\n' if writable else ""
+    config.write_text(f'[scopes.reader]\nentries = ["fin/*"]\n{extra}')
+    monkeypatch.setenv("AUTO_PASS_SCOPES_CONFIG", str(config))
+    calls: list = []
+    codes = [1, 0, 0]
+
+    def scope_sync(args):
+        calls.append(args.apply)
+        return codes.pop(0)
+
+    monkeypatch.setattr(cli, "_cmd_scope", scope_sync)
+    monkeypatch.setattr(
+        cli, "load_config_environment", lambda *a, **k: pytest.fail("env file reloaded")
+    )
+    daemon = _Daemon(_context(world))
+    assert unattended(daemon) == 1  # a failed scope sync is retried
+    assert unattended(daemon) == 0
+    assert calls == [True, True]
+    assert unattended(daemon) == 0
+    # A pod can change a writable scope at any time, so those are never considered idle.
+    assert len(calls) == (3 if writable else 2)
+
+
+def test_auto_reports_a_refused_run(world, unattended, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_AUTO_MAX_REMOVALS", 0)
+    world.fin.add("a", "1")
+    daemon = _Daemon(_context(world))
+    assert unattended(daemon) == 0
+    _tick()
+    world.fin.run("rm", "a")
+    assert unattended(daemon) == 1
+    assert "would be removed" in capsys.readouterr().err
+
+
+def test_a_freshly_saved_vault_is_given_time_to_settle(tmp_path, monkeypatch):
+    saved = tmp_path / "v.kdbx"
+    saved.write_text("x")
+    naps: list = []
+    clock = [saved.stat().st_mtime]
+    monkeypatch.setattr(cli.time, "time", lambda: clock[0])
+
+    def nap(seconds):
+        naps.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(cli.time, "sleep", nap)
+    cli._wait_until_settled([saved])
+    assert len(naps) == 3
+
+
+# --- the consolidate command -------------------------------------------------------------------
+
+
+@pytest.fixture
+def command(world, monkeypatch):
+    monkeypatch.setenv("AUTO_PASS_DB_INDEX_PATH", str(world.index))
+    monkeypatch.setenv("AUTO_PASS_SYNC_STATE", str(world.state))
+    monkeypatch.setattr(cli, "_master_credentials", lambda: world.context)
+
+    def run(*args: str) -> int:
+        return cli.main(["--no-env-file", "consolidate", *args])
+
+    return run
+
+
+def test_the_command_plans_applies_and_reports_in_sync(world, command, capsys):
+    world.fin.add("a", "SECRET-VALUE")
+    world.common.add("vaults/planted", "P")
+    assert command() == 0
+    planned = capsys.readouterr().out
+    assert "master: add fin/a" in planned and "plan only" in planned
+    assert "ignored, a master-only folder: common: vaults/planted" in planned
+    assert "fin/a" not in world.master.entries()
+
+    assert command("--apply") == 0
+    applied = capsys.readouterr().out
+    assert "backup: " in applied and "plan only" not in applied
+    assert command() == 0
+    assert "all vaults are in sync" in capsys.readouterr().out
+    assert "SECRET-VALUE" not in planned + applied
+
+
+def test_the_command_emits_json_and_flags_a_skipped_vault(world, command, capsys):
+    world.common.add("web/site", "W")
+    Path(world.fin.path).unlink()
+    assert command("--json") == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["skipped"] == {"fin": "database file not found"}
+    assert {"vault": "master", "action": "add", "path": "web/site"} in payload["changes"]
+    assert command() == 1
+    assert "fin: skipped (database file not found)" in capsys.readouterr().out
+
+
+def test_the_command_reports_errors_without_a_traceback(world, command, capsys):
+    world.context = scopes.Master(world.master.path, "not-the-password")
+    assert command() == 1
+    assert capsys.readouterr().err.startswith("error: ")

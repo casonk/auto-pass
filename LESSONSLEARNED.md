@@ -92,6 +92,10 @@ Unlike `CHATHISTORY.md`, this file should keep only reusable lessons that should
   that duplicates every entry. Merge it back to its original paths.
 - `keepassxc-cli` replaces a database file when saving. Work on a private copy
   and overwrite the original's contents to keep its owner and ACL.
+- Tests that skip without an external binary report success while covering
+  nothing. Give CI a job that has the binary.
+- Do not call the CLI's `main()` from inside a command: it reloads the env file
+  over the caller's settings. Parse the arguments and call the command function.
 - KDBX 4 exports timestamps as base64 and KDBX 3 as ISO 8601; use
   `kdbx.parse_time`, which reads both.
 
