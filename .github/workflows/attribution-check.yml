@@ -1,0 +1,10 @@
+name: AI attribution
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  attribution:
+    uses: casonk/.github/.github/workflows/attribution-check.yml@main
