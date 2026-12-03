@@ -4,12 +4,12 @@
 {% block content %}
 <div class="d-flex align-items-center mb-3 gap-3">
   <h4 class="mb-0">Allowlist</h4>
-  <span class="text-muted small">{{ repos|length }} repo(s)</span>
+  <span class="text-muted small" id="repo-count">{{ repos|length }} repo(s)</span>
 </div>
 
 <div class="row g-4">
   <!-- Current repos -->
-  <div class="col-lg-7">
+  <div class="col-lg-7" id="repo-list">
     {% if repos %}
     {% for repo_name, repo_cfg in repos.items()|sort %}
     <div class="card mb-3" id="card-{{ repo_name }}">
@@ -79,20 +79,83 @@ function clearForm() {
   document.getElementById('form-title').textContent = 'Add repo';
 }
 
+function renderRepos(repos) {
+  const list = document.getElementById('repo-list');
+  const names = Object.keys(repos).sort();
+  document.getElementById('repo-count').textContent = `${names.length} repo(s)`;
+  list.replaceChildren();
+  if (!names.length) {
+    const empty = document.createElement('div');
+    empty.className = 'text-muted';
+    empty.textContent = 'No repos configured yet.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const name of names) {
+    const repo = repos[name] || {};
+    const paths = Array.isArray(repo.allowed_paths) ? repo.allowed_paths : [];
+    const card = document.createElement('div');
+    card.className = 'card mb-3';
+    card.id = `card-${name}`;
+    const header = document.createElement('div');
+    header.className = 'card-header d-flex justify-content-between align-items-center';
+    const title = document.createElement('span');
+    title.className = 'mono fw-bold';
+    title.textContent = name;
+    const actions = document.createElement('div');
+    actions.className = 'd-flex gap-2';
+    const edit = document.createElement('button');
+    edit.className = 'btn btn-sm btn-outline-secondary';
+    edit.textContent = 'Edit';
+    edit.onclick = () => editRepo(name, paths);
+    const remove = document.createElement('button');
+    remove.className = 'btn btn-sm btn-outline-danger';
+    remove.textContent = 'Delete';
+    remove.onclick = () => deleteRepo(name);
+    actions.append(edit, remove);
+    header.append(title, actions);
+    const body = document.createElement('div');
+    body.className = 'card-body py-2';
+    if (paths.length) {
+      for (const path of paths) {
+        const badge = document.createElement('span');
+        badge.className = 'badge bg-dark border mono me-1 mb-1';
+        badge.textContent = path;
+        body.appendChild(badge);
+      }
+    } else {
+      const empty = document.createElement('span');
+      empty.className = 'text-muted small';
+      empty.textContent = 'no paths configured';
+      body.appendChild(empty);
+    }
+    card.append(header, body);
+    list.appendChild(card);
+  }
+}
+
 async function saveRepo() {
   const fd = new FormData();
   fd.append('repo_name', document.getElementById('f-repo').value);
   fd.append('allowed_paths', document.getElementById('f-paths').value);
   const r = await fetch('/allowlist/repo', {method:'POST', body: fd});
   const j = await r.json();
-  if (j.ok) { location.reload(); } else { showAlert(false, j.error); }
+  if (j.ok) {
+    renderRepos(j.repos);
+    clearForm();
+    showAlert(true, 'Allowlist saved.');
+  } else { showAlert(false, j.error); }
 }
 
 async function deleteRepo(name) {
   if (!confirm('Delete repo: ' + name + '?')) return;
   const r = await fetch('/allowlist/repo/' + encodeURIComponent(name), {method:'DELETE'});
   const j = await r.json();
-  if (j.ok) { location.reload(); } else { showAlert(false, j.error); }
+  if (j.ok) {
+    renderRepos(j.repos);
+    if (document.getElementById('f-repo').value === name) clearForm();
+    showAlert(true, 'Repository removed.');
+  } else { showAlert(false, j.error); }
 }
 </script>
 {% endblock %}

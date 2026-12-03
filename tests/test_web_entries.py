@@ -23,6 +23,9 @@ def test_allowlist_template_renders_a_repo_without_allowed_paths():
     )
     assert "editRepo('simple', [])" in html
     assert "editRepo('paths', [&#34;a/*&#34;]" in html or "editRepo('paths', [\"a/*\"]" in html
+    assert "renderRepos(j.repos)" in html
+    assert "location.reload()" not in html
+    assert "badge.textContent = path" in html
 
 
 def test_entries_list_returns_sorted_paths_only(monkeypatch):

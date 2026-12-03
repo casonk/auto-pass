@@ -4,6 +4,9 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- Allowlist add, edit, and delete now reconcile the canonical repository list returned by the mutation instead of
+  reloading the authenticated page and querying daemon status again.
+
 - CI runs the tests that need real databases in a job that has `keepassxc-cli`; they skipped before.
 - Fix `consolidate --auto` reloading the env file before it synced scoped vaults.
 - `auto-pass consolidate` is now a two-way, newest-wins sync between the master and every sub-vault. `common` is
