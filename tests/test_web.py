@@ -341,7 +341,10 @@ def test_adding_a_repo_writes_its_paths_and_asks_the_daemon_to_reload(client, fa
     response = add(
         client, repo_name=" myrepo ", allowed_paths="web/github\n  infra/*  \n\n", db="infra"
     )
-    assert response.json() == {"ok": True}
+    assert response.json() == {
+        "ok": True,
+        "repos": {"myrepo": {"db": "infra", "allowed_paths": ["web/github", "infra/*"]}},
+    }
     assert saved(fake)["repos"]["myrepo"] == {
         "db": "infra",
         "allowed_paths": ["web/github", "infra/*"],
@@ -365,7 +368,10 @@ def test_a_repo_name_is_required(client, fake):
 
 def test_a_reload_failure_does_not_undo_the_save(client, fake):
     fake.fail = ProvisioningClientError("daemon is down")
-    assert add(client, repo_name="r", allowed_paths="a").json() == {"ok": True}
+    assert add(client, repo_name="r", allowed_paths="a").json() == {
+        "ok": True,
+        "repos": {"r": {"allowed_paths": ["a"]}},
+    }
     assert saved(fake)["repos"]["r"]["allowed_paths"] == ["a"]
 
 
@@ -456,7 +462,10 @@ def test_deleting_a_repo_removes_only_that_repo(client, fake):
     )
     add(client, repo_name="drop", allowed_paths="b")
     fake.calls.clear()
-    assert client.delete("/allowlist/repo/drop").json() == {"ok": True}
+    assert client.delete("/allowlist/repo/drop").json() == {
+        "ok": True,
+        "repos": {"keep": {"db": "master", "allowed_paths": ["a"], "writable_paths": ["a"]}},
+    }
     assert set(saved(fake)["repos"]) == {"keep"}
     assert saved(fake)["admin_repos"] == ["auto-pass"]
     assert saved(fake)["repos"]["keep"]["writable_paths"] == ["a"]

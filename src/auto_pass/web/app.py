@@ -302,7 +302,7 @@ def allowlist_upsert_repo(
     _save_allowlist(repos, admin_repos=data.get("admin_repos", []))
     with contextlib.suppress(OSError, ProvisioningClientError):
         _client().reload()
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True, "repos": repos})
 
 
 @app.delete("/allowlist/repo/{repo_name}")
@@ -316,7 +316,7 @@ def allowlist_delete_repo(request: Request, repo_name: str) -> JSONResponse:
     _save_allowlist(repos, admin_repos=data.get("admin_repos", []))
     with contextlib.suppress(OSError, ProvisioningClientError):
         _client().reload()
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True, "repos": repos})
 
 
 # ---------------------------------------------------------------------------
