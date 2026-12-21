@@ -10,6 +10,12 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
+- [ ] [bug-sweep:2026-12-02] **Medium — roll back a partial multi-vault consolidate write.** After all working
+  copies are verified, `_run` overwrites each changed vault in sequence; if a later `_write_in_place` raises (for
+  example, because that filesystem fills), earlier vaults remain updated while later vaults and the sync-state file
+  remain old (`src/auto_pass/consolidate.py:691-705`). Restore every already-written target from its just-created
+  backup on failure (or use a recoverable transaction), and add a failure-injection test that rejects mixed vault
+  generations.
 - [ ] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** `scopes._parse_time` accepts only
   ISO 8601, so on a base64-timestamp export a two-sided change is always reported as an untrusted pod timestamp and
   the master is kept. Use `kdbx.parse_time` and add a both-sides-changed regression test.
