@@ -342,6 +342,8 @@ def test_a_vault_saved_during_the_run_stops_every_write(world, monkeypatch):
 def test_a_failed_write_restores_every_vault(world, monkeypatch, failing_write):
     world.fin.add("bank/checking", "B1")
     world.common.add("web/site", "W1")
+    world.master.add("fin/bank/savings", "S1")  # so all three vaults have something to write
+    world.master.add("web/other", "O1")
     vaults = [Path(db.path) for db in (world.master, world.common, world.fin)]
     before = [vault.read_bytes() for vault in vaults]
     real, calls = consolidate._write_in_place, []
@@ -364,10 +366,14 @@ def test_a_vault_that_cannot_be_restored_is_named_with_its_backup(world, monkeyp
     world.fin.add("bank/checking", "B1")
 
     def write(source, target):
+        for backup in target.parent.glob(f"{target.name}.sync-bak-*"):
+            backup.unlink()  # nothing left to restore from
         raise OSError(30, "Read-only file system")
 
     monkeypatch.setattr(consolidate, "_write_in_place", write)
-    with pytest.raises(scopes.ScopeError, match=r"could not restore .*master\.kdbx from .*sync-bak"):
+    with pytest.raises(
+        scopes.ScopeError, match=r"could not restore .*master\.kdbx from .*sync-bak"
+    ):
         world.sync()
 
 
