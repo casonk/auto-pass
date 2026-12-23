@@ -31,14 +31,6 @@ Mark items `[x]` when complete and move them to Done.
   this done when an old hash returns 404 here. Never push an old clone's
   history back.
 
-- [ ] [manual:2026-11-11] **Strip AI-attribution trailers added after the 2026-10-15 rewrite** — assistant
-  co-author and session trailers are on the squash-merge message of the web fixes (#23). A pull
-  request cannot remove them, since a merge only adds commits. Removing them means rewriting `main`:
-  a trailer-only filter leaves every tree identical, but needs the branch ruleset that requires pull
-  requests lifted for one force-push, then a re-sync of every clone, then the purge request above
-  covering the new hash. Until then, put no attribution lines in commit messages or PR bodies;
-  GitHub builds the squash message from them.
-
 - [ ] [manual:2026-11-20] **Finish scoped vaults on the live K3s cluster** — the code and tests are in, but
   nothing has run against the cluster. Remaining: enable `secrets-encryption` (needs root, see
   `docs/k3s-scoped-vaults.md`), apply `scope manifest`, run `scope verify`, define the real
@@ -48,6 +40,9 @@ Mark items `[x]` when complete and move them to Done.
 ## In Progress
 
 ## Done
+
+- [x] [manual:2026-11-11] **Strip AI-attribution trailers added after the 2026-10-15 rewrite** — closed
+  2026-12-23: no such trailer on any branch of `origin`.
 
 - [x] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** Write-back now uses `kdbx.parse_time`; covered by KDBX 4 both-sides-changed tests (2026-12-23).
 - [x] [bug-sweep:2026-11-29] **Medium — do not consume an unreadable scoped-vault write-back.** An unreadable copy is kept pending with its baseline and retried, also after a rebuild (2026-12-23).
