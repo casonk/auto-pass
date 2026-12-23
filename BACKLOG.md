@@ -13,7 +13,7 @@ Mark items `[x]` when complete and move them to Done.
 - [ ] [manual:2026-11-24] **Reboot-test the installed TPM browser unlock path.** The sealed credentials and system
   services are installed, enabled, and healthy. Reboot once, leave the vault locked, and prove the Auto Pass keypad
   opens and its `/daemon` page can unlock the daemon. This completes the paired wiring-harness sealed-PIN backlog
-  item.
+  item. **Requires human:** reboot the host and unlock the vault from the keypad page.
 
 - [ ] [manual:2026-10-15] **Ask GitHub Support to purge pre-rewrite commits** — this
   repository's published history was rewritten (most recently on 2026-10-15,
@@ -22,13 +22,13 @@ Mark items `[x]` when complete and move them to Done.
   of earlier pull requests, until Support garbage-collects them. The request
   is filed once for the whole portfolio from traction-control's backlog; mark
   this done when an old hash returns 404 here. Never push an old clone's
-  history back.
+  history back. **Requires human:** file the GitHub Support request and confirm an old hash returns 404.
 
 - [ ] [manual:2026-11-20] **Finish scoped vaults on the live K3s cluster** — the code and tests are in, but
   nothing has run against the cluster. Remaining: enable `secrets-encryption` (needs root, see
   `docs/k3s-scoped-vaults.md`), apply `scope manifest`, run `scope verify`, define the real
   `config/scopes.local.toml`, run `consolidate` (plan, then `--apply`), schedule `scope sync --apply` through
-  clockwork, and wire the first writable service to `auto-pass scope return` (return-Secret transport).
+  clockwork, and wire the first writable service to `auto-pass scope return` (return-Secret transport). **Requires human:** root for secrets-encryption, then every listed step changes the live cluster and reads real vaults.
 
 ## In Progress
 
