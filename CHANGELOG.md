@@ -4,6 +4,10 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- Scoped write-back reads KDBX 4 (base64) timestamps, so a change on both sides is settled by modification time
+  instead of always keeping the master.
+- A scoped write-back copy that cannot be read is retried on later syncs, including after the scoped vault has
+  been rebuilt, instead of being marked consumed.
 - Allowlist add, edit, and delete now reconcile the canonical repository list returned by the mutation instead of
   reloading the authenticated page and querying daemon status again.
 

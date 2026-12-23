@@ -16,14 +16,6 @@ Mark items `[x]` when complete and move them to Done.
   remain old (`src/auto_pass/consolidate.py:691-705`). Restore every already-written target from its just-created
   backup on failure (or use a recoverable transaction), and add a failure-injection test that rejects mixed vault
   generations.
-- [ ] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** `scopes._parse_time` accepts only
-  ISO 8601, so on a base64-timestamp export a two-sided change is always reported as an untrusted pod timestamp and
-  the master is kept. Use `kdbx.parse_time` and add a both-sides-changed regression test.
-- [ ] [bug-sweep:2026-11-29] **Medium — do not consume an unreadable scoped-vault write-back.**
-  `_write_back` records `wb_seen` before `kdbx.read_entries`; a transient read/password failure therefore makes the
-  unchanged return copy look already consumed on every retry, so an allowed password update can be silently stranded
-  (`src/auto_pass/scopes.py:331-347`). Mark the signature only after a successful read (or persist a retryable failure
-  state) and add a fail-then-retry regression test.
 - [ ] [manual:2026-11-24] **Reboot-test the installed TPM browser unlock path.** The sealed credentials and system
   services are installed, enabled, and healthy. Reboot once, leave the vault locked, and prove the Auto Pass keypad
   opens and its `/daemon` page can unlock the daemon. This completes the paired wiring-harness sealed-PIN backlog
@@ -57,6 +49,8 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [manual:2026-11-30] **Medium — let scoped write-back read KDBX 4 timestamps.** Write-back now uses `kdbx.parse_time`; covered by KDBX 4 both-sides-changed tests (2026-12-23).
+- [x] [bug-sweep:2026-11-29] **Medium — do not consume an unreadable scoped-vault write-back.** An unreadable copy is kept pending with its baseline and retried, also after a rebuild (2026-12-23).
 - [x] [codecov:2026-11-30] **Raise patch coverage on PR #42: 0% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/cli.py (1 missing, 0%). Already covered: the figure predates the `keepassxc-cli` job's upload, and the final report for #42 covers every changed line (2026-11-30). (codecov-pr:42, https://github.com/casonk/auto-pass/pull/42#issuecomment-7280782787)
 - [x] [codecov:2026-11-30] **Raise patch coverage on PR #40: 25% patched, 402 changed lines have no test coverage.** Files: src/auto_pass/consolidate.py (343 missing, 24.28%), src/auto_pass/cli.py (59 missing, 14.49%). Added command and safety-stop tests and a CI job that has `keepassxc-cli`; local coverage is 97% for `consolidate.py`, with every consolidate command line in `cli.py` covered (2026-11-30). (codecov-pr:40, https://github.com/casonk/auto-pass/pull/40#issuecomment-7279616986)
 - [x] [codecov:2026-11-25] **Raise patch coverage on PR #37: 96.875% patched, 1 changed lines have no test coverage.** Files: src/auto_pass/web/app.py (1 missing, 92.85%). Added a test that malformed `admin_repos` is refused without writing the allowlist (2026-11-30). (codecov-pr:37, https://github.com/casonk/auto-pass/pull/37#issuecomment-7150505798)
