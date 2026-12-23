@@ -10,6 +10,8 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
+- [ ] [manual:2026-12-23] **Upload build artifacts from CI.** Attach the built packages to CI runs when the
+  packaged files changed (the `install` rules in `ci.yml`), with a short `retention-days`.
 - [ ] [bug-sweep:2026-12-02] **Medium — roll back a partial multi-vault consolidate write.** After all working
   copies are verified, `_run` overwrites each changed vault in sequence; if a later `_write_in_place` raises (for
   example, because that filesystem fills), earlier vaults remain updated while later vaults and the sync-state file
@@ -41,6 +43,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [manual:2026-12-23] **Run CI jobs only when relevant files change.** Jobs are skipped when a change cannot affect them (rules in `ci.yml`).
 - [x] [manual:2026-11-11] **Strip AI-attribution trailers added after the 2026-10-15 rewrite** — closed
   2026-12-23: no such trailer on any branch of `origin`.
 

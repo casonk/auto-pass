@@ -4,6 +4,9 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+### Changed
+- CI: jobs are skipped when a change cannot affect them (rules in `ci.yml`).
+
 - Scoped write-back reads KDBX 4 (base64) timestamps, so a change on both sides is settled by modification time
   instead of always keeping the master.
 - A scoped write-back copy that cannot be read is retried on later syncs, including after the scoped vault has
