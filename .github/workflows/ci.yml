@@ -2,13 +2,30 @@ name: CI
 
 on: [push, pull_request, workflow_dispatch]
 
+# A new push to a branch cancels its outdated run. Runs on main are never
+# grouped: each compares only its own push, so none may be dropped.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Which of the jobs below does this change need? See change-detection.yml.
+  changes:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: casonk/.github/.github/workflows/change-detection.yml@main
+    with:
+      rules: |
+        tests!=(BACKLOG|CHANGELOG|LESSONSLEARNED)\.md
+        install!=[^/]*\.md|docs/.*|tests/.*
+        install=README\.md
+
   # Does the installed distribution work, on each OS we claim to support?
   # python-ci below imports the source tree on ubuntu; this installs the package
   # the way a user would and then runs the console script. pip writes that
   # launcher without checking its entry point resolves, so the two can disagree.
   install-check:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    if: fromJSON(needs.changes.outputs.groups).install
     uses: casonk/.github/.github/workflows/install-check.yml@main
     with:
       # Floor and ceiling of requires-python = ">=3.11".
@@ -16,7 +33,8 @@ jobs:
       install-extra: dev
 
   ci:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    if: fromJSON(needs.changes.outputs.groups).tests
     uses: casonk/.github/.github/workflows/python-ci.yml@main
     with:
       python-versions: auto-edges
@@ -28,7 +46,8 @@ jobs:
   # The shared Python CI cannot install system packages, so the tests that drive real
   # databases skip there. This job runs the suite with keepassxc-cli and adds its coverage.
   keepassxc:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    if: fromJSON(needs.changes.outputs.groups).tests
     runs-on: ubuntu-latest
     env:
       HAS_CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
