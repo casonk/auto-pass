@@ -181,6 +181,78 @@ def test_both_changed_reads_kdbx4_timestamps(wb, pod_hour, applied):
     assert written == ({"infra/intake-api": "pod-new"} if applied else {})
 
 
+def _unreadable(*a, **k):
+    raise KeepassCommandError("transient")
+
+
+def test_writeback_retries_a_copy_that_could_not_be_read(wb, tmp_path, monkeypatch):
+    run, written, state = wb
+    path = "infra/intake-api"
+    m = {path: _entry(path, "old")}
+    p = {path: _entry(path, "new")}
+    scope = _cfg(tmp_path).scopes["intake"]
+
+    def attempt():
+        result = scopes.ScopeResult("intake")
+        master = scopes.Master("/m", "p")
+        scopes._write_back(scope, tmp_path / "pod.kdbx", master, m, "spw", state, result)
+        return result
+
+    state.scopes["intake"] = {"passwords": {path: _d(state, "old")}}
+    monkeypatch.setattr(kdbx, "read_entries", _unreadable)
+    assert attempt().warnings and not written
+    monkeypatch.setattr(kdbx, "read_entries", lambda *a, **k: p)
+    assert attempt().written_back == [path]
+    assert written == {path: "new"}
+
+
+def test_unreadable_writeback_survives_a_rebuild(tmp_path, monkeypatch):
+    """A master change rebuilds the scoped vault before the copy can be read again."""
+    cfg = _cfg(tmp_path)
+    scope = cfg.scopes["intake"]
+    api, store = "infra/intake-api", "infra/intake-web"
+    scope = scopes.Scope(**{**scope.__dict__, "writable": (api, store)})
+    pod = tmp_path / "pod.kdbx"
+    pod.write_bytes(b"x")
+    master = {
+        api: _entry(api, "old", "2026-11-20T08:00:00Z"),
+        store: _entry(store, "web-old", "2026-11-20T08:00:00Z"),
+        "auto-pass/scopes/intake": _entry("auto-pass/scopes/intake", "spw"),
+    }
+    written: dict[str, str] = {}
+    state = scopes.State(b"k" * 32, path=tmp_path / "st.json")
+    state.scopes["intake"] = {"passwords": {api: _d(state, "old"), store: _d(state, "web-old")}}
+    monkeypatch.setattr(kdbx, "export_xml", lambda *a, **k: None)
+    monkeypatch.setattr(kdbx, "entries_from_xml", lambda xml: master)
+    monkeypatch.setattr(kdbx, "filter_xml", lambda *a, **k: None)
+    monkeypatch.setattr(kdbx, "import_xml", lambda xml, out, pw: Path(out).write_bytes(b"db"))
+    monkeypatch.setattr(
+        scopes,
+        "run_keepassxc_set_password_direct",
+        lambda path, value, **kw: written.__setitem__(path, value),
+    )
+
+    def sync():
+        return scopes.sync_scope(scope, cfg, scopes.Master("/m", "p"), state)
+
+    # The master moves one entry while the pod's copy (which changed the other) is unreadable.
+    master[store] = _entry(store, "web-master", "2026-11-20T09:00:00Z")
+    monkeypatch.setattr(kdbx, "read_entries", _unreadable)
+    assert sync().rebuilt
+    assert sync().warnings  # still unreadable; the older baseline must be kept
+    copy = {
+        api: _entry(api, "pod-new", "2026-11-20T10:00:00Z"),
+        store: _entry(store, "web-old", "2026-11-20T08:00:00Z"),
+    }
+    monkeypatch.setattr(kdbx, "read_entries", lambda *a, **k: copy)
+    result = sync()
+    # The pod's change lands, and its stale value does not revert the master's newer one.
+    assert result.written_back == [api]
+    assert written == {api: "pod-new"}
+    written.clear()
+    assert not sync().written_back and not written
+
+
 def test_writeback_ignores_new_readonly_and_unchanged(wb):
     run, written, state = wb
     m = {

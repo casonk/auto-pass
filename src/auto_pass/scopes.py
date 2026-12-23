@@ -325,23 +325,33 @@ def _write_back(
         return False
     # Each version of the pod's file is consumed once. A copy older than the last build is
     # the pod's view of a superseded vault, and replaying it would undo the master's value.
+    # A copy that could not be read is not consumed: it is retried against the baseline it
+    # had then, even if the scoped vault has been rebuilt since.
     stat = source.stat()
     signature = f"{stat.st_mtime_ns}:{stat.st_size}"
     prior = state.get(scope.name)
     built = prior.get("built_at", "")
+    pending = prior.get("wb_pending", {})
+    retry = pending.get("signature") == signature
     if signature == prior.get("wb_seen") or (
-        built and datetime.fromtimestamp(stat.st_mtime, UTC).isoformat() < built
+        not retry and built and datetime.fromtimestamp(stat.st_mtime, UTC).isoformat() < built
     ):
         return False
-    state.scopes.setdefault(scope.name, {})["wb_seen"] = signature
+    baseline = pending["passwords"] if retry else prior.get("passwords", {})
     try:
         pod = kdbx.read_entries(str(source), scope_password)
     except KeepassCommandError as exc:
         result.warnings.append(f"write-back copy unreadable: {exc}")
+        state.scopes.setdefault(scope.name, {})["wb_pending"] = {
+            "signature": signature,
+            "passwords": baseline,
+        }
         return False
+    record = state.scopes.setdefault(scope.name, {})
+    record["wb_seen"] = signature
+    record.pop("wb_pending", None)
 
     allowed = match_entries(scope, master_entries)
-    baseline = state.get(scope.name).get("passwords", {})
     changed = False
     for path, entry in pod.items():
         if path not in allowed:
@@ -440,6 +450,7 @@ def sync_scope(
             "passwords": {p: e.password_digest(state.key) for p, e in matched.items()},
             "applied": prior.get("applied", "") if prior.get("digest") == digest else "",
             "wb_seen": state.get(scope.name).get("wb_seen", ""),
+            "wb_pending": state.get(scope.name).get("wb_pending", {}),
         }
     if need_payload:
         result.secret_payload = (out.read_bytes(), scope_pw, digest)
