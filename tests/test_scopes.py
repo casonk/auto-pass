@@ -6,6 +6,8 @@ import base64
 import json
 import shutil
 import subprocess
+import time
+import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -163,6 +165,20 @@ def test_both_changed_future_pod_timestamp_is_not_believed(wb):
 def test_both_changed_unparseable_time_keeps_master(wb):
     result, written = _both_changed(wb, "", "2026-11-20T11:00:00Z")
     assert written == {} and result.conflicts
+
+
+def _kdbx4_time(*parts: int) -> str:
+    delta = datetime(*parts, tzinfo=UTC) - datetime(1, 1, 1, tzinfo=UTC)
+    return base64.b64encode(int(delta.total_seconds()).to_bytes(8, "little")).decode()
+
+
+@pytest.mark.parametrize("pod_hour, applied", [(11, True), (9, False)])
+def test_both_changed_reads_kdbx4_timestamps(wb, pod_hour, applied):
+    result, written = _both_changed(
+        wb, _kdbx4_time(2026, 11, 20, 10), _kdbx4_time(2026, 11, 20, pod_hour)
+    )
+    assert result.conflicts == []
+    assert written == ({"infra/intake-api": "pod-new"} if applied else {})
 
 
 def test_writeback_ignores_new_readonly_and_unchanged(wb):
@@ -338,6 +354,34 @@ def test_scoped_vault_contains_only_scope_and_roundtrips_writeback(tmp_path, vau
     after = kdbx.read_entries(vault, "mpw")
     assert after["infra/intake-api"].fields["Password"] == "TOK2"
     assert "infra/evil" not in after
+
+
+@real
+def test_both_changed_with_real_kdbx_timestamps(tmp_path, vault):
+    cfg = _cfg(tmp_path)
+    scope = cfg.scopes["intake"]
+    # db-create writes KDBX 3.1 (ISO times); entry custom data makes the import KDBX 4 (base64).
+    xml = kdbx.export_xml(vault, "mpw")
+    for entry in xml.iter("Entry"):
+        item = ET.SubElement(ET.SubElement(entry, "CustomData"), "Item")
+        ET.SubElement(item, "Key").text = "k"
+        ET.SubElement(item, "Value").text = "v"
+    vault = str(tmp_path / "v4.kdbx")
+    kdbx.import_xml(xml, vault, "mpw")
+    assert Path(vault).read_bytes()[10:12] == b"\x04\x00"
+    master = scopes.Master(vault, "mpw")
+    state = scopes.State.load(tmp_path / "state.json")
+    scopes.sync_scope(scope, cfg, master, state)
+    spw = kdbx.read_entries(vault, "mpw")["auto-pass/scopes/intake"].fields["Password"]
+    pod = tmp_path / "pod.kdbx"
+    shutil.copy(cfg.output_path(scope), pod)
+    _cli("edit", "-q", "-p", vault, "infra/intake-api", stdin="mpw\nMASTER\nMASTER\n")
+    time.sleep(1.1)  # timestamps have one-second resolution
+    _cli("edit", "-q", "-p", str(pod), "infra/intake-api", stdin=f"{spw}\nPOD\nPOD\n")
+    result = scopes.sync_scope(scope, cfg, master, state)
+    assert result.conflicts == []
+    assert result.resolved == ["infra/intake-api: pod newer, applied"]
+    assert kdbx.read_entries(vault, "mpw")["infra/intake-api"].fields["Password"] == "POD"
 
 
 @pytest.mark.parametrize(

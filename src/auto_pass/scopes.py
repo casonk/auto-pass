@@ -311,13 +311,6 @@ class ScopeResult:
 _CLOCK_SKEW = timedelta(minutes=5)
 
 
-def _parse_time(value: str) -> datetime | None:
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
-    except ValueError:
-        return None
-
-
 def _write_back(
     scope: Scope,
     source: Path | None,
@@ -367,7 +360,10 @@ def _write_back(
             continue
         if current != base:
             # Both sides changed since the last sync: the later modification wins.
-            pod_time, master_time = _parse_time(entry.modified), _parse_time(allowed[path].modified)
+            pod_time, master_time = (
+                kdbx.parse_time(entry.modified),
+                kdbx.parse_time(allowed[path].modified),
+            )
             if (
                 pod_time is None
                 or master_time is None
