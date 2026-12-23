@@ -338,6 +338,39 @@ def test_a_vault_saved_during_the_run_stops_every_write(world, monkeypatch):
     assert Path(world.master.path).read_bytes() == before
 
 
+@pytest.mark.parametrize("failing_write", [1, 2, 3])
+def test_a_failed_write_restores_every_vault(world, monkeypatch, failing_write):
+    world.fin.add("bank/checking", "B1")
+    world.common.add("web/site", "W1")
+    vaults = [Path(db.path) for db in (world.master, world.common, world.fin)]
+    before = [vault.read_bytes() for vault in vaults]
+    real, calls = consolidate._write_in_place, []
+
+    def write(source, target):
+        calls.append(target)
+        if len(calls) == failing_write:
+            target.write_bytes(b"half written")
+            raise OSError(28, "No space left on device")
+        real(source, target)
+
+    monkeypatch.setattr(consolidate, "_write_in_place", write)
+    with pytest.raises(scopes.ScopeError, match="every vault was restored"):
+        world.sync()
+    assert [vault.read_bytes() for vault in vaults] == before
+    assert not world.state.exists()
+
+
+def test_a_vault_that_cannot_be_restored_is_named_with_its_backup(world, monkeypatch):
+    world.fin.add("bank/checking", "B1")
+
+    def write(source, target):
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(consolidate, "_write_in_place", write)
+    with pytest.raises(scopes.ScopeError, match=r"could not restore .*master\.kdbx from .*sync-bak"):
+        world.sync()
+
+
 def test_a_merge_that_does_nothing_is_caught(world, monkeypatch):
     world.fin.add("a", "1")
     monkeypatch.setattr(kdbx, "merge_into", lambda *args: None)

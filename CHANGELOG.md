@@ -4,6 +4,7 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- Fix `consolidate` leaving vaults from different generations when writing one fails: every vault already written is restored from its backup, and any that cannot be is named with its backup.
 - CI uploads the wheel and sdist (kept 14 days) when the packaged files change.
 
 ### Changed

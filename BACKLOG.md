@@ -10,12 +10,6 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
-- [ ] [bug-sweep:2026-12-02] **Medium — roll back a partial multi-vault consolidate write.** After all working
-  copies are verified, `_run` overwrites each changed vault in sequence; if a later `_write_in_place` raises (for
-  example, because that filesystem fills), earlier vaults remain updated while later vaults and the sync-state file
-  remain old (`src/auto_pass/consolidate.py:691-705`). Restore every already-written target from its just-created
-  backup on failure (or use a recoverable transaction), and add a failure-injection test that rejects mixed vault
-  generations.
 - [ ] [manual:2026-11-24] **Reboot-test the installed TPM browser unlock path.** The sealed credentials and system
   services are installed, enabled, and healthy. Reboot once, leave the vault locked, and prove the Auto Pass keypad
   opens and its `/daemon` page can unlock the daemon. This completes the paired wiring-harness sealed-PIN backlog
@@ -41,6 +35,12 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [bug-sweep:2026-12-02] **Medium — roll back a partial multi-vault consolidate write.** After all working
+  copies are verified, `_run` overwrites each changed vault in sequence; if a later `_write_in_place` raises (for
+  example, because that filesystem fills), earlier vaults remain updated while later vaults and the sync-state file
+  remain old (`src/auto_pass/consolidate.py:691-705`). Restore every already-written target from its just-created
+  backup on failure (or use a recoverable transaction), and add a failure-injection test that rejects mixed vault
+  generations. Every written vault is restored from its backup; covered by failure-injection tests.
 - [x] [manual:2026-12-23] **Upload build artifacts from CI.** The `build` job keeps the wheel and sdist for 14 days.
 - [x] [manual:2026-12-23] **Run CI jobs only when relevant files change.** Jobs are skipped when a change cannot affect them (rules in `ci.yml`).
 - [x] [manual:2026-11-11] **Strip AI-attribution trailers added after the 2026-10-15 rewrite** — closed
