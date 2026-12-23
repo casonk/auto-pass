@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -33,6 +34,8 @@ from . import kdbx
 from .dbindex import load_database_index
 from .keepassxc import KeepassCommandError
 from .scopes import RESERVED_PREFIX, Master, ScopeError
+
+log = logging.getLogger(__name__)
 
 COMMON_ALIAS = "common"
 MASTER_ALIAS = "master"
@@ -591,6 +594,35 @@ def _write_in_place(source: Path, target: Path) -> None:
     shutil.copyfile(source, target)
 
 
+def _write_all(vaults: list[_Vault], backups: list[Path]) -> None:
+    """Write every changed vault, or put back the ones already touched.
+
+    Sub-vaults and the master written from different generations would be read
+    on the next run as edits and deletions, so a partial write never stays.
+    """
+    written = 0
+    try:
+        for vault in vaults:
+            written += 1  # the failing write may have left its target half written
+            _write_in_place(vault.work, vault.original)
+    except BaseException as exc:
+        stuck = []
+        for vault, backup in zip(vaults[:written], backups[:written], strict=True):
+            try:
+                shutil.copyfile(backup, vault.original)
+            except OSError:
+                log.warning("could not restore a vault after a failed write", exc_info=True)
+                stuck.append(f"{vault.original} from {backup}")
+        if not isinstance(exc, OSError):
+            raise
+        outcome = (
+            f"could not restore {'; '.join(stuck)}: copy it back by hand before the next run"
+            if stuck
+            else "every vault was restored"
+        )
+        raise ScopeError(f"writing the vaults failed ({exc}); {outcome}") from exc
+
+
 # --- running -----------------------------------------------------------------------------------
 
 
@@ -694,8 +726,7 @@ def _run(
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         targets = [v for v in everything if v.alias in changed]
         report.backups = [_backup(v.original, stamp) for v in targets]
-        for vault in targets:
-            _write_in_place(vault.work, vault.original)
+        _write_all(targets, report.backups)
 
         tree = main.export()
         for vault in subs:
