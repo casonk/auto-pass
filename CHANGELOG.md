@@ -4,6 +4,8 @@ All notable changes to `auto-pass` are documented here.
 
 ## Unreleased
 
+- CI uploads the wheel and sdist (kept 14 days) when the packaged files change.
+
 ### Changed
 - CI: jobs are skipped when a change cannot affect them (rules in `ci.yml`).
 
